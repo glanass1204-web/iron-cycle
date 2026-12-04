@@ -1404,6 +1404,93 @@ button.rec-new { border:0; cursor:pointer; font-family:var(--body); }
 html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { display:none !important; }
 #today .cmap .cm-top { display:flex !important; margin-bottom:10px !important; font-size:12px !important; }
 #today .cmap .cm-top b { font-size:13px; }
+
+/* Today: full-width photo and a legible training scoreboard. */
+#today .today-card.has-cover {
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--accent) 23%, var(--line));
+  box-shadow: 0 14px 35px #0002;
+}
+#today .today-card .cover {
+  height: clamp(120px, 17svh, 170px);
+  border-radius: 0;
+  filter: saturate(.72) contrast(1.04);
+}
+#today .today-card .cover::after {
+  background: linear-gradient(180deg, #0000 28%, #10121626 54%, #101216dc 100%);
+}
+#today .today-card .cover-name {
+  inset: auto 16px 10px;
+}
+#today .today-card .tc-body {
+  padding: clamp(12px, 3.8vw, 22px);
+  gap: 12px;
+}
+#today .today-card .today-head { gap: 6px; min-width: 0; }
+#today .today-card .today-head h1 {
+  font-size: clamp(27px, 7.3vw, 42px) !important;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+#today .topset {
+  border-radius: 16px !important;
+  padding: 11px 12px !important;
+  gap: 8px;
+  background: var(--raised) !important;
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--accent) 10%, var(--raised)),
+    var(--raised) 76%) !important;
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  box-shadow: inset 3px 0 0 var(--accent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#today .ts-ex { column-gap: 8px; }
+#today .ts-ex > span { font-size: 15px; font-weight: 700; }
+#today .ts-ex .why-btn { min-height: 36px; }
+#today .topset-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+#today .topset .big { font-size: clamp(48px, 15vw, 84px) !important; color: var(--fg); line-height: .96; white-space: nowrap; }
+#today .topset .big small { font-size: 17px !important; color: var(--muted); }
+#today .ts-reps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 5px;
+}
+#today .ts-reps > span {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 6px;
+  min-width: 46px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+#today .ts-reps b { color: var(--fg); font: 800 clamp(16px, 4vw, 22px)/1 var(--mono); }
+#today .topset .what { font-size: 12px; line-height: 1.3; }
+#today .today-card .cta .btn { min-height: 46px; }
+#today .today-card .cta .gym-cta { min-height: 54px; font-size: 17px; }
+#today .today-card .cta .open-day { border-color: var(--line); font-size: 14px !important; }
+#today .today-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (min-width: 601px) {
+  #today .today-card .cover { height: clamp(166px, 25vh, 240px); }
+  #today .today-card .cta:has(.gym-cta) { grid-template-columns: 1.35fr 1fr; }
+  #today .today-card .cta .btn { min-height: 54px; }
+  #today .topset { padding: 14px 16px !important; }
+  #today .ts-reps > span { min-width: 70px; padding: 9px; }
+}
+@media (max-width: 359px) {
+  #today .today-card .tc-body { padding-inline: 10px; }
+  #today .topset .big { font-size: clamp(38px, 12.5vw, 48px) !important; }
+  #today .topset .big small { font-size: 14px !important; }
+  #today .ts-reps > span { min-width: 42px; padding: 5px; }
+}
 </style>
 
 <body>
@@ -3398,12 +3485,36 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
     if (e.t === 'or') e = which === 'c' ? e.c : e.a;
     return { e: e, main: mainIndex(WEEKS[wk - 1].days[di], di) === ei };
   }
-  // All set lines of an exercise done → tick the exercise.
-  function autoCheck(ref) {
+  // Keep the exercise mark in sync when a completed set is recorded or undone.
+  function setExerciseState(ref) {
     var pr = ref.split('|'); pr.pop(); var ctx = pr.join('|'), e = findEx(ctx).e, parts = parseSets(e.s);
-    var all = parts.every(function (p, si) { return (setsDone[ctx + '|' + si] || 0) >= (e.t === 'b' || e.t === 'g' ? p[2] : p[1]); });
-    var box = document.getElementById('c' + pr[0] + '-' + pr[1] + '-' + pr[2]);
-    if (all && box && !box.checked) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }
+    return {
+      all: parts.every(function (p, si) { return (setsDone[ctx + '|' + si] || 0) >= (e.t === 'b' || e.t === 'g' ? p[2] : p[1]); }),
+      box: document.getElementById('c' + pr[0] + '-' + pr[1] + '-' + pr[2])
+    };
+  }
+  function markExercise(box, checked) {
+    if (box && box.checked !== checked) {
+      box.checked = checked;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  function autoCheck(ref) {
+    var state = setExerciseState(ref);
+    if (state.all) markExercise(state.box, true);
+  }
+  function undoSet(ref) {
+    var n = setsDone[ref] || 0;
+    if (!n) return;
+    var before = setExerciseState(ref);
+    setsDone[ref] = n - 1;
+    store.set('sets2', setsDone);
+    if (setReps[ref]) {
+      setReps[ref].length = Math.min(setReps[ref].length, setsDone[ref]);
+      store.set('setreps', setReps);
+    }
+    // Don't clear an independently checked exercise whose sets were already incomplete.
+    if (before.all && !setExerciseState(ref).all) markExercise(before.box, false);
   }
   function closeSheet() { $('sheet-root').innerHTML = ''; }
   // Rest by week type: light 1:30, medium 2:00, heavy 3:00, peak and test 4:00 for the base; other barbell work 30 s less; «подбор» shorter.
@@ -3456,7 +3567,7 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
       return;
     }
     var un = ev.target.closest('[data-undo]');
-    if (un) { var uref = un.getAttribute('data-undo'); setsDone[uref] = Math.max(0, (setsDone[uref] || 0) - 1); store.set('sets2', setsDone); openSheet(uref); renderWeek(); return; }
+    if (un) { var uref = un.getAttribute('data-undo'); undoSet(uref); renderWeek(); openSheet(uref); return; }
     var a = ev.target.closest('[data-adj]');
     if (a) {
       var ref = a.getAttribute('data-ref'), d = +a.getAttribute('data-adj'), pr = ref.split('|'), si = +pr.pop(), ctx = pr.join('|'), e = findEx(ctx).e, p = parseSets(e.s)[si];
@@ -3735,8 +3846,8 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
     if (a === 'nowarm') { st.warm.forEach(function (w) { gym.warm[w.ref] = 1; }); return renderGym(); }
     if (a === 'sr') { var sref = b2.getAttribute('data-ref'), si2 = +b2.getAttribute('data-i'), arr2 = setReps[sref] || []; arr2[si2] = +b2.getAttribute('data-v'); setReps[sref] = arr2; store.set('setreps', setReps); renderWeek(); return renderGym(); }
     if (a === 'undo') {
-      for (var i = st.sets.length - 1; i >= 0; i--) if ((setsDone[st.sets[i].ref] || 0) > 0) { setsDone[st.sets[i].ref]--; if (setReps[st.sets[i].ref]) { setReps[st.sets[i].ref].length = setsDone[st.sets[i].ref]; store.set('setreps', setReps); } break; }
-      store.set('sets2', setsDone); renderWeek(); return renderGym();
+      for (var i = st.sets.length - 1; i >= 0; i--) if ((setsDone[st.sets[i].ref] || 0) > 0) { undoSet(st.sets[i].ref); break; }
+      renderWeek(); return renderGym();
     }
     if (a === 'set') {
       var ref = b2.getAttribute('data-ref'), tot = +b2.getAttribute('data-total');
