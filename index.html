@@ -1491,6 +1491,57 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
   #today .topset .big small { font-size: 14px !important; }
   #today .ts-reps > span { min-width: 42px; padding: 5px; }
 }
+
+/* Gym cockpit: a single glance for today's set, with a bottom action area. */
+.gym .gym-cockpit { justify-content: flex-start; gap: 10px; padding-block: 14px; }
+.gym .gym-cockpit > :first-child, .gym .gym-cockpit > :last-child { margin-block: 0; }
+.gym-cockpit .gym-ex { width: 100%; }
+.gym-cockpit .gym-ex h2 { font-size: clamp(24px, 7.2vw, 36px) !important; }
+.gym-setcard {
+  width: 100%; display: grid; justify-items: center; gap: 7px; padding: 14px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 17px;
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+.gym-setcard .gym-kg { justify-content: center; flex-wrap: wrap; }
+.gym-setcard .gym-kg b { font-size: clamp(52px, 16vw, 88px); color: var(--accent); }
+.gym-setcard .gym-kg .gym-choice { font: 800 clamp(27px, 8vw, 42px)/1.1 var(--body); }
+.gym-setcard .gym-kg small { font: 700 18px var(--body); }
+.gym-setcard .gym-setmeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.gym-setmeta > span { border: 1px solid var(--line); background: var(--raised); padding: 6px 9px; border-radius: 9px; color: var(--fg); font-size: 13px; }
+.gym-setmeta b, .gym-last-result b, .gym-rest-next b { font-family: var(--mono); color: var(--fg); }
+.gym-last-result { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 8px; color: var(--muted); font-size: 13px; }
+.gym-cockpit .gym-bb .barbell-svg { max-height: 84px !important; }
+.gym-cockpit .gym-side { margin-block: 0; }
+.gym-footer { display: grid; gap: 6px; padding-top: 6px; }
+.gym-footer .gym-actions { gap: 6px; }
+.gym-footer .gym-rest {
+  margin: 0; width: 100%; display: grid;
+  grid-template-columns: minmax(78px, 1fr) repeat(3, 44px);
+  gap: 4px; padding: 6px; border-radius: 14px; box-shadow: none;
+}
+.gym-footer .gym-rest[hidden] { display: none; }
+.gym-rest-clock { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+.gym-rest-clock .gr-t { min-width: 0; white-space: nowrap; font-size: clamp(23px, 6vw, 29px); }
+.gym-footer .gym-rest .gr-l { display: inline; font-size: 10px; }
+.gym-footer .gym-rest .rest-ring { width: 30px; height: 30px; flex: none; }
+.gym-footer .gym-rest-next {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center;
+  gap: 2px 6px; min-width: 0; padding: 3px 2px 0; color: var(--muted);
+  border-top: 1px solid var(--line); text-align: center; font-size: 12px; line-height: 1.3;
+}
+.gym-footer .gym-rest.go { background: var(--raised); border-color: var(--accent); }
+.gym-footer .gym-rest.go .gr-t, .gym-footer .gym-rest.go .gr-l { color: var(--accent); }
+.gym-footer .gym-rest.go .rest-ring .fg { stroke: var(--accent); }
+.gym-footer .gym-nav .btn { min-height: 44px; padding: 5px 3px; font-size: 13px; }
+.gym-footer .gym-nav.with-undo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 420px) {
+  .gym-footer .gym-rest .gr-l { display: none; }
+}
+@media (max-height: 700px) {
+  .gym .gym-cockpit { gap: 7px; padding-block: 8px; }
+  .gym-setcard { padding-block: 9px; }
+  .gym-cockpit .gym-bb .barbell-svg { max-height: 64px !important; }
+}
 </style>
 
 <body>
@@ -3703,18 +3754,57 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
     for (var v = hi; v >= Math.max(1, lo - 3) && opts.length < 7; v--) opts.push(v);
     return '<div class="rep-ask"><span>Подход ' + dn + ': сколько сделал?</span><div class="ready-row">' + opts.map(function (v) { return '<button type="button" class="chip-btn' + (got === v ? ' on' : '') + '" data-gx="sr" data-ref="' + cur.ref + '" data-i="' + (dn - 1) + '" data-v="' + v + '" aria-pressed="' + (got === v) + '">' + v + '</button>'; }).join('') + '</div></div>';
   }
+  function gymSetCursor(st, warmDone, counts) {
+    var started = st.sets.some(function (s) { return (counts[s.ref] || 0) > 0; });
+    if (!started) for (var w = 0; w < st.warm.length; w++) if (!warmDone[st.warm[w].ref]) return { set: st.warm[w], line: w, warm: true };
+    for (var i = 0; i < st.sets.length; i++) if ((counts[st.sets[i].ref] || 0) < st.sets[i].total) return { set: st.sets[i], line: i, warm: false };
+    return null;
+  }
+  // Previous real logged result, including an earlier day in the same workout slot.
+  function gymPrevious(st, today) {
+    var best = null;
+    function past(r) { return r && /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date < today && +r.reps > 0 && isFinite(+r.reps); }
+    function consider(r) { if (past(r) && (!best || r.date >= best.date)) best = r; }
+    (Array.isArray(hist) ? hist : []).forEach(function (r) { if (r && r.n === st.e.n) consider(r); });
+    Object.keys(results).forEach(function (ctx) {
+      var r = results[ctx], f;
+      if (!past(r) || best && r.date < best.date) return;
+      try { f = findEx(ctx); } catch (er) { return; }
+      if (f && f.e && f.e.n === st.e.n) consider(r);
+    });
+    return best;
+  }
+  function gymValueHtml(kg, reps) {
+    return (+kg > 0 && isFinite(+kg) ? '<span>' + fmtN(+kg) + ' кг</span> × ' : '') + '<span>' + esc(String(reps)) + ' повт.</span>';
+  }
+  function gymPreviousHtml(st) {
+    var r = gymPrevious(st, dayISO(new Date()));
+    return '<p class="gym-last-result">' + (r ? '<span>Прошлый раз:</span><b>' + gymValueHtml(r.kg, r.reps) + '</b>' : '<span>Нет прошлой записи</span>') + '</p>';
+  }
+  function gymRestPreview(st, cursor) {
+    if (!st) return '';
+    var s = cursor && cursor.set;
+    return '<div class="gym-rest-next"><span>Дальше:</span><span>' + esc(st.e.n) + '</span>' +
+      (s ? '<b>' + (+s.kg > 0 ? gymValueHtml(s.kg, s.reps) : '<span>Вес на выбор</span> · ' + gymValueHtml(null, s.reps)) + '</b>' : '') + '</div>';
+  }
+  function gymRestHtml(preview) {
+    return '<div class="gym-rest" id="gym-rest" hidden><div class="gym-rest-clock"><svg class="rest-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15"/></svg><span class="gr-l">Отдых</span><span class="gr-t" role="timer">0:00</span></div><button type="button" data-gx="minus" aria-label="Убрать 30 секунд">−30</button><button type="button" data-gx="plus" aria-label="Добавить 30 секунд">+30</button><button type="button" data-gx="stop" aria-label="Закончить отдых">✕</button>' + preview + '</div>';
+  }
+  function gymFooter(rest, actions) {
+    return '<div class="gym-footer">' + rest + '<div class="gym-actions">' + actions + '</div></div>';
+  }
   function renderGym() {
     if (!gym) return;
     var steps = gymSteps(gym.wk, gym.di), n = steps.length, all = steps.every(stepDone);
     var bar = '<div class="gym-prog" aria-hidden="true">' + steps.map(function (s, i) { return '<i class="' + (stepDone(s) ? 'ok' : i === gym.idx ? 'cur' : '') + '"></i>'; }).join('') + '</div>';
     var top = '<div class="gym-top"><button type="button" class="gym-x" data-gx="close" aria-label="Выйти из режима зала">✕</button><div class="gym-where">' + DAYS[gym.di] + ' · неделя ' + gym.wk + '</div>' +
       '<button type="button" class="gym-voice" data-gx="voice" aria-pressed="' + voiceOn() + '">Голос</button><div class="gym-count">' + Math.min(gym.idx + 1, n) + '/' + n + '</div></div>' + bar;
-    var rest = '<div class="gym-rest" id="gym-rest" hidden><svg class="rest-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15"/></svg><span class="gr-l">Отдых</span><span class="gr-t">0:00</span><button type="button" data-gx="minus">−30</button><button type="button" data-gx="plus">+30</button><button type="button" data-gx="stop" aria-label="Закончить отдых">✕</button></div>';
+    var rest = gymRestHtml('');
     var h;
     if (gym.stretch != null) {
       var sx = STRETCH[gym.stretch];
-      h = top + '<div class="gym-body"><div class="gym-ex"><span class="gym-tag warm">Растяжка ' + (gym.stretch + 1) + ' из ' + STRETCH.length + '</span><h2 id="gym-title">' + sx[0] + '</h2></div><p class="gym-side">' + sx[1] + '</p></div>' + rest +
-        '<div class="gym-actions"><button class="btn primary gym-go" type="button" data-gx="st-go">Старт · 1:00</button><button class="btn" type="button" data-gx="st-next">' + (gym.stretch < STRETCH.length - 1 ? 'Дальше' : 'Готово') + '</button></div>';
+      h = top + '<div class="gym-body"><div class="gym-ex"><span class="gym-tag warm">Растяжка ' + (gym.stretch + 1) + ' из ' + STRETCH.length + '</span><h2 id="gym-title">' + sx[0] + '</h2></div><p class="gym-side">' + sx[1] + '</p></div>' +
+        gymFooter(rest, '<button class="btn primary gym-go" type="button" data-gx="st-go">Старт · 1:00</button><button class="btn" type="button" data-gx="st-next">' + (gym.stretch < STRETCH.length - 1 ? 'Дальше' : 'Готово') + '</button>');
       if (gym.spoken !== 'st' + gym.stretch) { gym.spoken = 'st' + gym.stretch; say('Растяжка. ' + sx[0] + '.'); }
       $('gym').innerHTML = h; paintGymRest(); return;
     }
@@ -3733,8 +3823,10 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
     }
     var st = steps[gym.idx], e = st.e;
     var head = '<div class="gym-ex">' + (st.main ? '<span class="gym-tag">Главное</span>' : '') + '<h2 id="gym-title">' + esc(e.n) + '</h2>' + (setGoal(e, gym.wk, st.main) ? '<div class="gym-goal">' + setGoal(e, gym.wk, st.main) + '</div>' : '') + noteHtml(e.n, 'in-gym') + howLinks(e.n) + (st.alt ? '<button type="button" class="chip-btn" data-gx="alt" data-k="' + st.ak + '">Заменить на «' + esc(st.alt) + '»</button>' : '') + '</div>';
-    var mid, act;
+    var mid, act, undo = '';
     if (gym.log) {
+      var later = steps.slice(gym.idx + 1).filter(function (step) { return !stepDone(step); })[0];
+      rest = gymRestHtml(gymRestPreview(later, later && gymSetCursor(later, gym.warm, setsDone)));
       var r0 = results[st.ctx] || {}, plan = e.t === 'b' ? lastPart(e)[1] : lastPart(e)[0];
       if (gym.lr == null) gym.lr = r0.date === dayISO(new Date()) && r0.reps ? r0.reps : plan;
       if (gym.lk == null) gym.lk = e.t === 'b' ? setKg(e, st.ctx, logIdx(e), lastPart(e)) : (r0.kg || lastKg(e.n, st.ctx) || 0);
@@ -3742,7 +3834,7 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
         mid = '<div class="gym-logq">Какой вес взял чисто?</div><div class="ready-row maxpick" role="group" aria-label="Взятый вес">' + testOpts(e, st.ctx).map(function (kg) { var on = !!(gym.mp && gym.lk === kg); return '<button type="button" class="chip-btn' + (on ? ' on' : '') + '" data-gx="maxpick" data-v="' + kg + '" aria-pressed="' + on + '">' + fmtN(kg) + ' кг</button>'; }).join('') + '</div>' +
           '<p class="gym-side">' + (gym.mp ? 'Новый максимум — <b>' + fmtN(gym.lk) + ' кг</b>.' : 'Последний вес, который пошёл чисто. Не взял — нажми «Не записывать».') + '</p>';
         act = '<button class="btn primary gym-go" type="button" data-gx="save"' + (gym.mp ? '' : ' disabled') + '>Записать</button><button class="btn" type="button" data-gx="nolog">Не записывать</button>';
-        $('gym').innerHTML = top + '<div class="gym-body">' + head + mid + '</div>' + rest + '<div class="gym-actions">' + act + '</div>'; paintGymRest(); return;
+        $('gym').innerHTML = top + '<div class="gym-body">' + head + mid + '</div>' + gymFooter(rest, act); paintGymRest(); return;
       }
       mid = '<div class="gym-logq">' + (e.amrap != null ? 'Подход «+»: сколько повторов сделал?' : 'Последний подход: сколько сделал?') + '</div>' +
         (e.t === 'k' ? stepper('g-lk', gym.lk, stepOf(e.n), pairDb(e.n) ? 'Две гантели вместе' : 'Вес', 'кг') : '<div class="gym-reps">' + gym.lk + ' кг · по плану ' + plan + ' повт.</div>') +
@@ -3751,30 +3843,29 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
         (e.t === 'b' && e.rng ? '<div class="ready-row rir-row gym-tech" role="group" aria-label="Повторов в запасе"><span class="rir-l">В запасе:</span>' + [['0', '0 — отказ'], ['1', '1'], ['2', '2'], ['3', '3+']].map(function (o) { return '<button type="button" class="chip-btn' + (String(gym.lrir) === o[0] ? ' on' : '') + '" data-gx="rir" data-v="' + o[0] + '" aria-pressed="' + (String(gym.lrir) === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' : '') +
         (e.t === 'b' && gym.lk ? '<div class="gym-side">Расчётный максимум ≈ <b>' + e1rm(gym.lk, gym.lr) + ' кг</b></div>' : '');
       act = '<button class="btn primary gym-go" type="button" data-gx="save">Записать</button><button class="btn" type="button" data-gx="nolog">Не записывать</button>';
-      h = top + '<div class="gym-body">' + head + mid + '</div>' + rest + '<div class="gym-actions">' + act + '</div>';
+      h = top + '<div class="gym-body">' + head + mid + '</div>' + gymFooter(rest, act);
       $('gym').innerHTML = h; paintGymRest(); return;
     }
-    var cur = null, line = 0, isWarm = false;
-    var started = st.sets.some(function (s) { return (setsDone[s.ref] || 0) > 0; });
-    if (!started) for (var w = 0; w < st.warm.length; w++) if (!gym.warm[st.warm[w].ref]) { cur = st.warm[w]; line = w; isWarm = true; break; }
-    if (!cur) for (var i = 0; i < st.sets.length; i++) if ((setsDone[st.sets[i].ref] || 0) < st.sets[i].total) { cur = st.sets[i]; line = i; break; }
+    var cursor = gymSetCursor(st, gym.warm, setsDone), cur = cursor && cursor.set;
+    rest = gymRestHtml(gymRestPreview(st, cursor));
     if (cur) {
-      var kn = isWarm ? 0 : (setsDone[cur.ref] || 0) + 1;
-      mid = (isWarm ? '<span class="gym-tag warm">Разминка ' + (line + 1) + ' из ' + st.warm.length + '</span>' : '') +
-        '<div class="gym-kg"><b>' + (cur.kg ? fmtN(cur.kg) : 'на выбор') + '</b>' + (cur.kg ? '<small>кг</small>' : '') + '</div>' +
+      var line = cursor.line, isWarm = cursor.warm, kn = isWarm ? 0 : (setsDone[cur.ref] || 0) + 1;
+      mid = '<div class="gym-setcard">' +
+        (isWarm ? '<span class="gym-tag warm">Разминка ' + (line + 1) + ' из ' + st.warm.length + '</span>' : '') +
+        '<div class="gym-kg"><b' + (cur.kg ? '' : ' class="gym-choice"') + '>' + (cur.kg ? fmtN(cur.kg) : 'Вес на выбор') + '</b>' + (cur.kg ? '<small>кг</small>' : '') + '</div>' +
+        '<div class="gym-setmeta"><span><b>' + esc(String(cur.reps)) + '</b> <span>повт.</span></span>' +
+        (isWarm ? '' : '<span>Подход ' + kn + ' из ' + cur.total + '</span>') + '</div></div>' +
+        (!isWarm ? gymPreviousHtml(st) : '') +
         (!isWarm && cur.kg && pairDb(e.n) ? '<div class="gym-reps">' + dbNote(e.n, cur.kg) + '</div>' : '') +
-        (isWarm ? '<div class="gym-reps">× ' + cur.reps + ' повт.</div>' :
-          '<div class="gym-score"><div class="gs-t gs-set">' + setRing(kn, cur.total) + '<span>подход</span></div><div class="gs-t"><b>' + cur.reps + '</b><span>повторы</span></div>' +
-          (cur.bar ? '<div class="gs-t"><b>' + (cur.kg === BAR ? 'гриф' : platesText(cur.kg)) + '</b><span>на сторону</span></div>' : '') + '</div>' +
-          (st.sets.length > 1 ? '<div class="gym-side">строка ' + (line + 1) + '/' + st.sets.length + '</div>' : '') + repAskHtml(cur, kn)) +
-        (cur.bar ? '<div class="gym-bb">' + barbellHtml(cur.kg, 'gym') + '</div>' + (isWarm ? '<div class="gym-side">' + (cur.kg === BAR ? 'Пустой гриф' : 'На сторону: <b>' + platesText(cur.kg) + '</b> · гриф 20 кг') + '</div>' : '') : cur.wave ? '<div class="gym-side">' + esc(cur.wave) + '</div>' : '') +
+        (!isWarm ? ((st.sets.length > 1 ? '<div class="gym-side">строка ' + (line + 1) + '/' + st.sets.length + '</div>' : '') + repAskHtml(cur, kn)) : '') +
+        (cur.bar ? '<div class="gym-bb">' + barbellHtml(cur.kg, 'gym') + '</div><div class="gym-side">' + (cur.kg === BAR ? 'Пустой гриф' : 'На сторону: <b>' + platesText(cur.kg) + '</b> · гриф 20 кг') + '</div>' : cur.wave ? '<div class="gym-side">' + esc(cur.wave) + '</div>' : '') +
         (isWarm && line === 0 ? '<div class="gym-side">Перед этим — 5 минут суставной разминки: плечи, локти, кисти.</div>' : '') +
         (!isWarm && st.main && TYPES[gym.wk - 1] === 'test' ? '<div class="gym-side gym-tip">Проверка: не больше 3 тяжёлых попыток, без отказа. Техника поплыла — стоп. Только со страхующим.</div>' : !isWarm && st.main && TYPES[gym.wk - 1] === 'heavy' ? '<div class="gym-side gym-tip">Тяжёлая неделя — работай со страхующим.</div>' : '') +
         (!isWarm && kn >= 2 ? '<div class="gym-side gym-tip">Не идут повторы — отдохни на 1–2 минуты дольше (+30), вес не снижай.</div>' : '');
       act = isWarm
         ? '<button class="btn primary gym-go" type="button" data-gx="warm" data-ref="' + cur.ref + '">Сделал разминку</button><button class="btn" type="button" data-gx="nowarm">Без разминки</button>'
-        : '<button class="btn primary gym-go" type="button" data-gx="set" data-ref="' + cur.ref + '" data-total="' + cur.total + '" data-rest="' + st.rest + '" data-plan="' + esc(String(cur.reps)) + '">Сделал подход</button>' +
-          ((setsDone[cur.ref] || 0) > 0 || line > 0 ? '<button class="btn" type="button" data-gx="undo">Отменить последний подход</button>' : '');
+        : '<button class="btn primary gym-go" type="button" data-gx="set" data-ref="' + cur.ref + '" data-total="' + cur.total + '" data-rest="' + st.rest + '" data-plan="' + esc(String(cur.reps)) + '">Сделал подход</button>';
+      if (!isWarm && ((setsDone[cur.ref] || 0) > 0 || line > 0)) undo = '<button class="btn" type="button" data-gx="undo" aria-label="Отменить последний подход">Отменить</button>';
       var key2 = cur.ref + ':' + kn;
       if (gym.spoken !== key2) {
         gym.spoken = key2;
@@ -3786,8 +3877,8 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
       act = '<button class="btn primary gym-go" type="button" data-gx="ex">' + (stepDone(st) ? 'Дальше' : 'Упражнение сделано') + '</button>';
       if (gym.spoken !== st.kk) { gym.spoken = st.kk; say(e.n); }
     }
-    h = top + '<div class="gym-body">' + head + mid + '</div>' + rest +
-      '<div class="gym-actions">' + act + '<div class="gym-nav"><button class="btn" type="button" data-gx="prev"' + (gym.idx === 0 ? ' disabled' : '') + '>← Назад</button><button class="btn" type="button" data-gx="next">' + (gym.idx === n - 1 ? 'Завершить' : 'Пропустить →') + '</button></div></div>';
+    h = top + '<div class="gym-body gym-cockpit">' + head + mid + '</div>' +
+      gymFooter(rest, act + '<div class="gym-nav' + (undo ? ' with-undo' : '') + '"><button class="btn" type="button" data-gx="prev"' + (gym.idx === 0 ? ' disabled' : '') + '>← Назад</button>' + undo + '<button class="btn" type="button" data-gx="next">' + (gym.idx === n - 1 ? 'Завершить' : 'Пропустить →') + '</button></div>');
     $('gym').innerHTML = h; paintGymRest();
   }
   function gymNext() {
@@ -3857,7 +3948,7 @@ html.simple .ex:not(.more-open) :is(.chart-btn, .swap-btn:not(.is-orig)) { displ
       renderWeek(); autoCheck(ref);
       var st2 = gymSteps(gym.wk, gym.di)[gym.idx];
       if (stepDone(st2)) afterStep(st2); else renderGym();
-      startTimer(+b2.getAttribute('data-rest'));
+      startTimer(+b2.getAttribute('data-rest')); paintGymRest();
       $('gym').classList.remove('flash'); void $('gym').offsetWidth; $('gym').classList.add('flash'); burst($('gym'));
     }
   });
